@@ -1,3 +1,8 @@
+## REG-191 — A Windows desktop shortcut must open InkBridge without a command window
+
+- A shortcut that targets the BAT inherits Windows console startup. The GUI launcher starts the same Electron host and profile. Its portable entry runs the existing recovery script with console creation disabled and waits for its exit before checking and opening the application. The signed launcher lives under `runtime/` so the previous portable updater accepts it. The BAT remains available for diagnostic and compatibility entry points.
+- The 0.9.8 upgrade acceptance additionally opens the new Windows GUI entry against a signed interrupted-update fixture, restores a missing editor registry before startup and checks that the visible Electron process has no attached Windows console. The low-zoom mindmap and Related Cards checks also run against the packaged build.
+
 ## REG-190 — Related cards need an independent close and reopen control
 
 - The board's right-click menu opened the native reference pane, but the header only controlled the board list and highlights. The top-bar Related Cards control now follows and toggles `flowReferenceShow`. The board list and highlight selection follow `flowDetailShow` while on a board.

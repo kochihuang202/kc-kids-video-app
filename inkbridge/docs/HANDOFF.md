@@ -1,10 +1,12 @@
 # InkBridge 交接說明
 
-最後更新：2026-11-27（Asia/Taipei）。寫給接手的 AI 或開發者：日常怎麼改、怎麼測、怎麼合併，最近做了什麼，還有哪些事在等使用者決定。
+最後更新：2026-11-29（Asia/Taipei）。寫給接手的 AI 或開發者：日常怎麼改、怎麼測、怎麼合併，最近做了什麼，還有哪些事在等使用者決定。
 
 後續程式發布統一使用 scripts/original-reuse/deliver-release.cjs。它會比對可攜版實際升級的驗收收據，驗證完整 ZIP 與實測增量 ZIP 寫入 OneDrive 後才清除舊完整程式包及該次成功測試的暫存。最新與增量基底的本機建置會保留，筆記快照沿用獨立的既有保留規則。
 
-最新交付 0.9.8（REG-188，程式 commit `5c5655d`，發布序號 40）。設定的「關於」頁可開啟本機當機與無回應紀錄。Windows 可攜版已驗證主程序卡住與恢復、畫面程序例外與閃退、突然終止後重開、正常關閉及設定入口。已實測從 0.9.7 套用簽章增量並保留筆記與設定。完整 ZIP `InkBridge-release-0.9.8-21261f05-7143-419d-b8de-ed88825c473a.zip`，增量 ZIP `InkBridge-update-322969bf-daae-4c33-9fb0-fc8f9d0fb118.zip`。驗收與交付收據分別位於 `release/runtime-diagnostics-acceptance-0.9.8.json` 和 `release/delivery-0.9.8.json`。
+最新交付 0.9.9（REG-189 至 REG-191，程式 commit `845f045`，發布序號 41）。可攜版入口為 `runtime/InkBridge.exe`，主程式啟動前會在背景執行既有修復。本機開發版的桌面捷徑已指向同資料位置的圖形啟動器。可攜版實測從 0.9.8 更新並保留筆記與設定，修復中斷的簽章更新後能啟動，Windows 程序沒有連接命令主控台。可攜版也通過低縮放白畫面及相關卡片收合測試。完整 ZIP `InkBridge-release-0.9.9-a150bf64-95ec-4448-a7af-edcd2d4ba1ad.zip`，增量 ZIP `InkBridge-update-ab2342bd-4cf5-49ab-b3e9-d66ea3ff98b8.zip`。交付收據為 `release/delivery-0.9.9.json`。
+
+交付 0.9.8（REG-188，程式 commit `5c5655d`，發布序號 40）。設定的「關於」頁可開啟本機當機與無回應紀錄。Windows 可攜版已驗證主程序卡住與恢復、畫面程序例外與閃退、突然終止後重開、正常關閉及設定入口。已實測從 0.9.7 套用簽章增量並保留筆記與設定。完整 ZIP `InkBridge-release-0.9.8-21261f05-7143-419d-b8de-ed88825c473a.zip`，增量 ZIP `InkBridge-update-322969bf-daae-4c33-9fb0-fc8f9d0fb118.zip`。驗收與交付收據分別位於 `release/runtime-diagnostics-acceptance-0.9.8.json` 和 `release/delivery-0.9.8.json`。
 
 交付 0.9.7（REG-187，程式 commit `8de203c`，發布序號 39）。白板圖片與開啟的卡片內圖片都可按右鍵複製。Windows 原生剪貼簿可讀到原解析度點陣圖。選取卡片按 Ctrl+C 仍可跨白板貼上整張卡片。Windows 0.9.6 → 0.9.7 簽章增量更新已驗證。完整 ZIP `InkBridge-release-0.9.7-1ce557e5-cc24-4bcf-8d46-0bb67308a629.zip`，增量 ZIP `InkBridge-update-adfcfa05-85c0-4ad5-980c-4e1a6b74b6a6.zip`。收據為 `release/delivery-0.9.7.json`。
 
