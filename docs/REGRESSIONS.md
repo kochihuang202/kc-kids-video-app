@@ -1,3 +1,8 @@
+## REG-190 — Related cards need an independent close and reopen control
+
+- The board's right-click menu opened the native reference pane, but the header only controlled the board list and highlights. The top-bar Related Cards control now follows and toggles `flowReferenceShow`. The board list and highlight selection follow `flowDetailShow` while on a board.
+- `check-related-cards-toggle.cjs` opens a note through its actual context menu, closes and reopens the reference pane without clearing the reference, and checks that each pane can remain open independently and the source note is retained.
+
 ## REG-189 — A Rainbow mind map must render below 10% and after reopening at that zoom
 
 - The Windows diagnostics captured a `TypeError` through the XMind drawing adapter at about 9.3% zoom. The native rich-text drawer uses a simplified paint below 10%. The custom Rainbow path bypassed the native entry that initializes that paint, so CanvasKit threw while drawing. Restoring the saved camera triggered the same draw on the next launch.
