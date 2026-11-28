@@ -17,6 +17,8 @@ async function buildPortable(){
   const output=path.join(project,'release',name),app=path.join(output,'app');await fs.mkdir(app,{recursive:true});
   const copy=async(from,to)=>{await fs.mkdir(path.dirname(to),{recursive:true});await fs.cp(from,to,{recursive:true,errorOnExist:true,force:false,dereference:false});};
   await copy(path.join(project,'node_modules/electron/dist'),path.join(output,'runtime'));
+  const guiEntry='runtime/InkBridge.exe';
+  require('./build-gui-launcher.cjs').buildGuiLauncher(path.join(output,guiEntry));
   for(const dir of ['src/main','src/core','src/web-share'])await copy(path.join(project,dir),path.join(app,dir));
   // Only the real image-worker dependency closure; never copy development tools.
   const copiedPackages=new Set();
@@ -56,8 +58,8 @@ async function buildPortable(){
     else{const publicHtmlParserFile=/^app\/node_modules\/(?:htmlparser2\/(?:dist\/(?:commonjs|esm)\/Tokenizer\.(?:js|d\.ts)(?:\.map)?|src\/Tokenizer\.ts)|parse5\/dist\/(?:cjs\/)?common\/token\.(?:js|d\.ts))$/.test(relative);if(!publicHtmlParserFile&&/\.(sqlite3|db)(-|$)|token|storage-settings|snapshot-state|local-endpoint/i.test(entry.name)&&!relative.endsWith('storage-settings.cjs')&&!relative.endsWith('storage-settings.mjs'))throw Error('Private state in package: '+relative);files.push({path:relative,bytes:(await fs.stat(file)).size,sha256:await hash(file)});}
   }}
   await walk(output);files.sort((a,b)=>a.path.localeCompare(b.path));
-  for(const required of ['Start-InkBridge.bat','Recover-InkBridge.ps1','runtime/electron.exe'])if(!files.some(f=>f.path===required))throw Error('Missing portable entry: '+required);
-  const manifest={format:'inkbridge-private-portable',version,commit,createdAt:new Date().toISOString(),electronVersion:require('electron/package.json').version,architecture:'win32-x64',entry:'Start-InkBridge.bat',dataDirectory:'%LOCALAPPDATA%\\InkBridge',files};
+  for(const required of [guiEntry,'Start-InkBridge.bat','Recover-InkBridge.ps1','runtime/electron.exe'])if(!files.some(f=>f.path===required))throw Error('Missing portable entry: '+required);
+  const manifest={format:'inkbridge-private-portable',version,commit,createdAt:new Date().toISOString(),electronVersion:require('electron/package.json').version,architecture:'win32-x64',entry:guiEntry,dataDirectory:'%LOCALAPPDATA%\\InkBridge',files};
   manifest.buildId=crypto.createHash('sha256').update(JSON.stringify(files)).digest('hex');
   manifest.releaseSequence=Number(process.env.INKBRIDGE_RELEASE_SEQUENCE||1);
   manifest.sourceTreeClean=!execFileSync('git',['diff','--name-only','HEAD','--','src','scripts/original-reuse'],{cwd:project,encoding:'utf8',windowsHide:true}).trim();

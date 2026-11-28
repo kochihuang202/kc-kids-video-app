@@ -19,8 +19,9 @@ async function main() {
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.INKBRIDGE_PORTABLE;
   let app;
+  const build = process.env.INKBRIDGE_TEST_BUILD;
   try {
-    app = await _electron.launch({args:[path.join(__dirname,'host.cjs')],executablePath:require('electron'),env});
+    app = await _electron.launch({args:[build?path.join(build,'app/scripts/original-reuse/host.cjs'):path.join(__dirname,'host.cjs')],executablePath:build?path.join(build,'runtime/electron.exe'):require('electron'),env});
     const page = await app.firstWindow();
     await page.waitForFunction(() => window.__inkbridgeIntegrated?.ready);
     const point = await page.evaluate(() => {
