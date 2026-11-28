@@ -102,9 +102,16 @@ body{margin:0;overflow:hidden}
 #original-top-views [role="tablist"]{justify-content:flex-start;gap:4px}
 #original-top-views [role="tab"]{flex:0 0 auto!important}
 .inkbridge-top-views{display:flex;gap:4px}
-.inkbridge-related-cards{align-self:end;height:34px;padding:0 9px;border-radius:8px 8px 0 0;font-size:12px;white-space:nowrap;color:#3f6455}
-.inkbridge-related-cards:hover{background:#edf5ef}
-.inkbridge-related-cards[aria-pressed=true]{background:#fff;color:#243b31}
+.inkbridge-related-cards{position:relative;display:inline-flex;align-items:center;justify-content:center;align-self:end;flex-shrink:0;width:32px;height:34px;border-radius:8px;font-size:13px;white-space:nowrap;color:#52525b}
+.inkbridge-related-cards:hover{background:#e3e5e4}
+.inkbridge-related-cards[aria-pressed=true]{width:auto;gap:6px;padding:0 12px;border-radius:8px 8px 0 0;background:#fff;color:#27272a}
+.inkbridge-related-cards-icon{position:relative;display:block;width:15px;height:15px;flex-shrink:0}
+.inkbridge-related-cards-icon::before,.inkbridge-related-cards-icon::after{position:absolute;content:'';background:currentColor;height:1px;top:3px;box-shadow:0 4px currentColor,0 8px currentColor}
+.inkbridge-related-cards-icon::before{left:0;width:2px}
+.inkbridge-related-cards-icon::after{right:0;width:10px}
+.inkbridge-related-cards[aria-pressed=true] .inkbridge-related-cards-icon::before,.inkbridge-related-cards[aria-pressed=true] .inkbridge-related-cards-icon::after{top:4px;width:6px;height:6px;border-right:1px solid currentColor;border-top:1px solid currentColor;background:transparent;box-shadow:none;transform:rotate(45deg)}
+.inkbridge-related-cards[aria-pressed=true] .inkbridge-related-cards-icon::before{left:1px}
+.inkbridge-related-cards[aria-pressed=true] .inkbridge-related-cards-icon::after{right:3px}
 .layout{background:#fff;padding-top:6px;box-sizing:border-box}
 .board-area{background:#fff;padding:0 6px 6px 6px}
 .canvas-wrap{border-radius:12px;box-shadow:0 0 0 1px rgba(0,0,0,.06)}

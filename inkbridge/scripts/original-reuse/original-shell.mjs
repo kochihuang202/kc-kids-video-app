@@ -233,8 +233,10 @@ export function connectOriginalShell({sections,requireOriginal:r,React,ReactDOM,
   const showBoardSideView=view=>{redux.dispatch(r(22676).yn({view}));if(!redux.getState().ui.rightSidebarShow)document.querySelector('#toggle-outline').click();};
   function RelatedCardsToggle(){
     const active=r(16125).v9(state=>state.ui.flowReferenceShow);
+    const label='相關卡片';
     return React.createElement('button',{type:'button',className:`inkbridge-related-cards${active?' '+r(59678).chromeTabActive:''}`,
-      'aria-pressed':active,'aria-controls':'original-flow-outline',onClick:()=>redux.dispatch(r(22676).ju(!active))},'相關卡');
+      'aria-label':label,title:label,'aria-pressed':active,'aria-controls':'original-flow-outline',onClick:()=>redux.dispatch(r(22676).ju(!active))},
+      React.createElement('span',{'aria-hidden':true,className:'inkbridge-related-cards-icon'}),active&&React.createElement('span',null,label));
   }
   // Original 63526 highlight page. Audio is not ported: its upload button stays in place,
   // disabled, instead of creating a card the host cannot store or play.

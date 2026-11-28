@@ -2,6 +2,7 @@
 
 - The board's right-click menu opened the native reference pane, but the header only controlled the board list and highlights. The top-bar Related Cards control now follows and toggles `flowReferenceShow`. The board list and highlight selection follow `flowDetailShow` while on a board.
 - `check-related-cards-toggle.cjs` opens a note through its actual context menu, closes and reopens the reference pane without clearing the reference, and checks that each pane can remain open independently and the source note is retained.
+- Follow-up verified against the installed FlexNote window. The control occupies one icon slot when closed, with a tooltip and accessible name. It reveals 「相關卡片」 alongside the collapse icon only while open. The focused test checks both states. The titlebar spacing test includes the new control in the same compactness checks as its neighbors.
 
 ## REG-189 — A Rainbow mind map must render below 10% and after reopening at that zoom
 
