@@ -19,6 +19,21 @@ const { WorkspaceDatabase } = require('../../src/main/database.cjs');
   const openSettings = async () => { await page.keyboard.press('Escape'); await page.mouse.click(1100, 860); await page.locator('button[aria-label="' + await t('settings') + '"]').click(); await expect(row('顯示圖片檔名')).toBeVisible(); };
   const closeSettings = async () => { await page.keyboard.press('Escape'); if (await row('顯示圖片檔名').count()) await page.mouse.click(600, 760); await expect(row('顯示圖片檔名')).toHaveCount(0); };
   const isOn = title => row(title).locator('input').first().isChecked();
+  const nameEditor = () => page.getByRole('textbox', { name: '編輯白板檔名' });
+  const imageLabelPoint = () => page.evaluate(() => {
+    const { nodes, view } = window.__inkbridgeIntegrated.inspect();
+    const { position } = nodes.find(node => node.id === 'image-instance');
+    const board = document.querySelector('#board').getBoundingClientRect();
+    return {
+      x: board.x + view.translateX + position.x * view.scale + 15,
+      y: board.y + view.translateY + position.y * view.scale - 13,
+    };
+  });
+  const clickImageName = async () => {
+    const { x, y } = await imageLabelPoint();
+    await page.mouse.click(x, y);
+  };
+  const loadGraph = () => page.evaluate(() => window.inkbridge.load());
   try {
     await start('root');
     // 1. Two file-name switches and the newly completed focus switch are enabled.
@@ -32,6 +47,29 @@ const { WorkspaceDatabase } = require('../../src/main/database.cjs');
     await expect.poll(() => saved('root')).toEqual({ image: true, video: false });
     assert.deepEqual([await shown('image'), await shown('video')], [true, false]);
     await closeSettings(); await page.waitForTimeout(400); await page.screenshot({ path: path.join(data, 'root-image-names.png') });
+    const original = await loadGraph();
+    await clickImageName();
+    await expect(nameEditor()).toHaveValue('原始圖片');
+    await nameEditor().fill('市長信箱.png');
+    await page.screenshot({ path: path.join(data, 'inline-name-editor.png') });
+    await nameEditor().press('Enter');
+    await expect(nameEditor()).toHaveCount(0);
+    await expect.poll(async () => (await loadGraph()).contents.find(content => content.id === 'image').title).toBe('市長信箱.png');
+    const renamed = await loadGraph();
+    assert.deepEqual(renamed.files, original.files);
+    assert.deepEqual(renamed.contents.find(content => content.id === 'image').document, original.contents.find(content => content.id === 'image').document);
+    await expect.poll(() => page.evaluate(() => window.__inkbridgeIntegrated.inspect().nodes.find(node => node.id === 'image-instance').data.title)).toBe('市長信箱.png');
+    await clickImageName();
+    await expect(nameEditor()).toHaveValue('市長信箱.png');
+    await nameEditor().fill('取消這次修改.png');
+    await nameEditor().press('Escape');
+    await expect(nameEditor()).toHaveCount(0);
+    await page.evaluate(() => window.__inkbridgeIntegrated.controls.setViewport({ x: 140, y: 80, zoom: .65 }, { duration: 0 }));
+    await clickImageName();
+    await expect(nameEditor()).toHaveValue('市長信箱.png');
+    await nameEditor().fill('市長信箱更新.png');
+    await nameEditor().press('Tab');
+    await expect.poll(async () => (await loadGraph()).contents.find(content => content.id === 'image').title).toBe('市長信箱更新.png');
     // 3. Another board is unaffected; its own video switch does not change the root board.
     await page.evaluate(() => window.__inkbridgeIntegrated.switchBoard('child')); await page.waitForTimeout(500);
     assert.deepEqual([await shown('image'), await shown('video')], [false, false], 'other board keeps the default');
@@ -43,11 +81,14 @@ const { WorkspaceDatabase } = require('../../src/main/database.cjs');
     // 4. Restart: each board keeps its own choice.
     await app.close(); app = await launch(); await start('root');
     assert.deepEqual([await shown('image'), await shown('video')], [true, false]);
+    await clickImageName();
+    await expect(nameEditor()).toHaveValue('市長信箱更新.png');
+    await nameEditor().press('Escape');
     await openSettings(); assert.deepEqual([await isOn('顯示圖片檔名'), await isOn('顯示影片檔名')], [true, false]); await closeSettings();
     await page.evaluate(() => window.__inkbridgeIntegrated.switchBoard('child')); await page.waitForTimeout(500);
     assert.deepEqual([await shown('image'), await shown('video')], [false, true]);
     assert.deepEqual(await page.evaluate(() => window.__inkbridgeIntegrated.errors), []);
-    console.log(JSON.stringify({ data, twoSwitches: true, defaultConnectedSwitchesEnabled: true, perBoard: true, defaultFollowsGlobal: true, restart: true }));
+    console.log(JSON.stringify({ data, twoSwitches: true, defaultConnectedSwitchesEnabled: true, perBoard: true, defaultFollowsGlobal: true, inlineRename: true, untouchedAttachment: true, cancel: true, restart: true }));
   } catch (error) { await page?.screenshot({ path: path.join(data, 'media-names-failure.png') }).catch(() => {}); console.error({ data }); console.error(error); process.exitCode = 1; }
   finally { await app.close().catch(() => {}); }
 })();

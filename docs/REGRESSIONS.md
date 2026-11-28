@@ -1,3 +1,9 @@
+## REG-192 — Edit a media card's visible filename directly on the whiteboard
+
+- Click the displayed filename above an image or video card to edit it in place. Enter or leaving the field saves the card title. Escape cancels. Empty names leave the current title in place.
+- Hit testing follows the canvas drawing transform. The original attachment and its catalog entry stay intact, and the existing per-board filename visibility settings control which labels are editable.
+- Electron regression `inkbridge/scripts/original-reuse/check-media-file-names.cjs` clicks a rendered image label, saves a Chinese title, cancels an edit, repeats after moving and zooming the canvas, and checks the title after restart. `check-real-image-paste.cjs` covers related image attachment and clipboard behavior.
+
 ## REG-191 — A Windows desktop shortcut must open InkBridge without a command window
 
 - A shortcut that targets the BAT inherits Windows console startup. The GUI launcher starts the same Electron host and profile. Its portable entry runs the existing recovery script with console creation disabled and waits for its exit before checking and opening the application. The signed launcher lives under `runtime/` so the previous portable updater accepts it. The BAT remains available for diagnostic and compatibility entry points.

@@ -251,7 +251,17 @@ async function boot(){
   installMindmapXmindKeys({store:originalStore,mindmaps,r,pushUndo:()=>globalThis.__inkbridgeMindmapPushUndo?.()});
   installMindmapContextToolbar({store:originalStore});
   // Image/video file names per board (media-file-names.mjs); saved in the board's attributes.
-  installMediaFileNames({React,r,getBoard:()=>boards.get(boardId),save:(id,value)=>globalThis.__inkbridgeServices.call('updateBoard',{id,inkbridgeMediaFileNames:value})});
+  installMediaFileNames({React,r,getBoard:()=>boards.get(boardId),save:(id,value)=>globalThis.__inkbridgeServices.call('updateBoard',{id,inkbridgeMediaFileNames:value}),
+    onError:report,canRename:()=>state.ready&&!state.home&&!navigationChanging&&!document.body.inert,
+    rename:(nodeId,title)=>navigate(async()=>{
+      await coordinator.flush();
+      const content=contents.get(instances.get(nodeId)?.contentId);
+      if(!content||!['image','video'].includes(content.kind)||content.title===title)return;
+      coordinator.stage({type:'putContent',data:{...content,title}});
+      await coordinator.flush();
+      applySharedGraph(await window.inkbridge.load(),{preserveHistory:true});
+      engine.clearCache();engine.requestRender();
+    })});
   installMindmapControls({r,React,mindmaps,onError:report});
   const hydrateBase=sections.hydrate;sections.hydrate=()=>{hydrateBase();mindmaps.hydrate();video.hydrate();};mindmaps.hydrate();video.hydrate();
   function applySharedGraph(next,{preserveHistory=false}={}){
