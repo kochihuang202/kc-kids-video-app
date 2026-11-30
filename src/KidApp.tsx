@@ -2146,7 +2146,7 @@ export function WatchPage() {
                     navigate(`/watch/${previousTrack.id}?mode=${playbackMode}&autoplay=1&fresh=1${offlineQuery}`);
                   }}
                 >
-                  <span>⏮️ 上一集</span>
+                  <span>⏮️</span>
                 </Button>
               )}
 
@@ -2158,7 +2158,6 @@ export function WatchPage() {
                 onClick={() => seekRelative(-10)}
               >
                 <RotateCcw />
-                <span>10秒</span>
               </Button>
 
               <Button
@@ -2179,7 +2178,6 @@ export function WatchPage() {
                 onClick={() => seekRelative(10)}
               >
                 <RotateCw />
-                <span>10秒</span>
               </Button>
 
               {nextTrack && (
@@ -2194,7 +2192,7 @@ export function WatchPage() {
                     navigate(`/watch/${nextTrack.id}?mode=${playbackMode}&autoplay=1&fresh=1${offlineQuery}`);
                   }}
                 >
-                  <span>下一集 ⏭️</span>
+                  <span>⏭️</span>
                 </Button>
               )}
             </div>
