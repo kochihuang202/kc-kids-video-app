@@ -3,7 +3,7 @@ import { mediaDto } from "./media";
 import { evaluateChildAccessState, getTodayPicks, prepareDailyUsageRollupUpdates } from "./rules";
 import { consumeRateLimit, getActiveChildProfile, getChildDevice, getOrCreateChildDevice, rateKey, randomToken, tokenHash } from "./security";
 import type { AppEnv } from "./types";
-import { playbackCompletionRatio } from "../shared/playbackRange";
+import { getPlaybackRange, playbackCompletionRatio } from "../shared/playbackRange";
 
 const UNLIMITED_LEARNING_CATEGORY_IDS = new Set(["learning-favorites"]);
 const FAVORITES_CATEGORY_ID = "learning-favorites";
@@ -20,6 +20,7 @@ interface CategoryRow {
   unlock_limit?: number | null;
   listen_repeat_count?: number | null;
   clean_pause?: number | null;
+  max_views_per_video?: number | null;
 }
 
 interface VideoRow {
@@ -43,6 +44,7 @@ interface VideoRow {
   learned_at?: string | null;
   is_favorite?: number | null;
   clean_pause?: number | null;
+  total_played_seconds?: number | null;
 }
 
 const categoryDto = (row: CategoryRow) => ({
@@ -57,14 +59,32 @@ const categoryDto = (row: CategoryRow) => ({
   unlockLimit: row.unlock_limit !== undefined && row.unlock_limit !== null ? row.unlock_limit : (row.series_type === "learning" ? 5 : null),
   listenRepeatCount: row.series_type === "learning" ? (row.listen_repeat_count ?? 5) : null,
   cleanPause: row.clean_pause === 1,
+  maxViewsPerVideo: row.max_views_per_video ?? null,
 });
+
+function computeCompletedViews(
+  totalPlayedSeconds: number | null | undefined,
+  video: { duration_seconds: number | null; playback_start_seconds: number | null; playback_end_seconds: number | null },
+): number {
+  const played = totalPlayedSeconds || 0;
+  if (played <= 0) return 0;
+  const range = getPlaybackRange({
+    durationSeconds: video.duration_seconds,
+    playbackStartSeconds: video.playback_start_seconds,
+    playbackEndSeconds: video.playback_end_seconds,
+  });
+  const effectiveDuration = range.durationSeconds && range.durationSeconds > 0
+    ? range.durationSeconds
+    : (video.duration_seconds && video.duration_seconds > 0 ? video.duration_seconds : 300);
+  return Math.floor(played / (effectiveDuration * 0.8));
+}
 
 const videoDto = (
   env: AppEnv,
   row: VideoRow,
   categoryIds: string[] = [],
   threshold = 0.9,
-  options: { isLearned?: boolean; learnedAt?: string | null; isSelectable?: boolean; isFavorite?: boolean; seriesType?: "learning" | "leisure"; listenRepeatCount?: number | null; cleanPause?: boolean } = {},
+  options: { isLearned?: boolean; learnedAt?: string | null; isSelectable?: boolean; isFavorite?: boolean; seriesType?: "learning" | "leisure"; listenRepeatCount?: number | null; cleanPause?: boolean; maxViewsPerVideo?: number | null; completedViews?: number; isViewLimitReached?: boolean } = {},
 ) => {
   const position = env.RECORDING_ENABLED === "false" ? 0 : row.last_position_seconds || 0;
   const isWatched = playbackCompletionRatio({
@@ -93,6 +113,9 @@ const videoDto = (
     seriesType: options.seriesType,
     listenRepeatCount: options.listenRepeatCount ?? null,
     cleanPause: options.cleanPause ?? false,
+    maxViewsPerVideo: options.maxViewsPerVideo ?? null,
+    completedViews: options.completedViews ?? 0,
+    isViewLimitReached: options.isViewLimitReached ?? false,
   };
 };
 
@@ -109,7 +132,7 @@ async function getCompletionThreshold(env: AppEnv): Promise<number> {
 
 async function getVideoSeriesState(env: AppEnv, videoId: string, childId?: string | null) {
   const categories = await env.DB.prepare(`
-    SELECT c.id, c.series_type, cv.sort_order, c.unlock_limit, c.listen_repeat_count, c.clean_pause,
+    SELECT c.id, c.series_type, cv.sort_order, c.unlock_limit, c.listen_repeat_count, c.clean_pause, c.max_views_per_video,
       COALESCE(
         (SELECT is_learned FROM child_video_learned cls WHERE cls.video_id = cv.video_id AND cls.child_id = ?),
         CASE WHEN ? IS NULL THEN (SELECT is_learned FROM video_learned_state ls WHERE ls.video_id = cv.video_id) ELSE 0 END
@@ -126,7 +149,7 @@ async function getVideoSeriesState(env: AppEnv, videoId: string, childId?: strin
     JOIN categories c ON c.id = cv.category_id
     WHERE cv.video_id = ? AND c.is_active = 1 AND c.archived_at IS NULL
     ORDER BY c.sort_order, c.id
-  `).bind(childId || null, childId || null, childId || null, childId || null, childId || null, childId || null, childId || null, videoId).all<{ id: string; series_type: "learning" | "leisure"; sort_order: number; unlock_limit?: number | null; listen_repeat_count?: number | null; clean_pause?: number | null; is_learned: number; learned_at: string | null; is_favorite: number }>();
+  `).bind(childId || null, childId || null, childId || null, childId || null, childId || null, childId || null, childId || null, videoId).all<{ id: string; series_type: "learning" | "leisure"; sort_order: number; unlock_limit?: number | null; listen_repeat_count?: number | null; clean_pause?: number | null; max_views_per_video?: number | null; is_learned: number; learned_at: string | null; is_favorite: number }>();
   const rows = categories.results || [];
   if (!rows.length) throw new HttpError("這部影片目前沒有可用分類。", 404, "VIDEO_NOT_FOUND");
   const types = new Set(rows.map((row) => row.series_type));
@@ -162,6 +185,29 @@ async function getVideoSeriesState(env: AppEnv, videoId: string, childId?: strin
       }
     }
   }
+  const maxViewLimits = rows
+    .map((row) => row.max_views_per_video)
+    .filter((val): val is number => typeof val === "number" && val >= 1);
+  const maxViewsPerVideo = maxViewLimits.length > 0 ? Math.min(...maxViewLimits) : null;
+  let completedViews = 0;
+  let isViewLimitReached = false;
+  if (maxViewsPerVideo !== null) {
+    const [videoMeta, playedRow] = await Promise.all([
+      env.DB.prepare("SELECT duration_seconds, playback_start_seconds, playback_end_seconds FROM videos WHERE id = ?")
+        .bind(videoId)
+        .first<{ duration_seconds: number | null; playback_start_seconds: number | null; playback_end_seconds: number | null }>(),
+      env.DB.prepare("SELECT COALESCE(SUM(played_seconds), 0) AS total_played FROM view_sessions WHERE video_id = ? AND (child_id IS NULL OR ? IS NULL OR child_id = ?)")
+        .bind(videoId, childId || null, childId || null)
+        .first<{ total_played: number }>(),
+    ]);
+    if (videoMeta) {
+      completedViews = computeCompletedViews(playedRow?.total_played, videoMeta);
+      isViewLimitReached = completedViews >= maxViewsPerVideo;
+      if (isViewLimitReached) {
+        isSelectable = false;
+      }
+    }
+  }
   return {
     categoryIds: rows.map((row) => row.id),
     seriesType: rows[0].series_type,
@@ -173,12 +219,15 @@ async function getVideoSeriesState(env: AppEnv, videoId: string, childId?: strin
       ?? rows[0].listen_repeat_count
       ?? 5,
     cleanPause: rows.some((row) => row.clean_pause === 1),
+    maxViewsPerVideo,
+    completedViews,
+    isViewLimitReached,
   };
 }
 
 export async function getPublicCategories(env: AppEnv) {
   const result = await env.DB.prepare(`
-    SELECT id, name, icon, image_url, tone, sort_order, daily_limit_seconds, series_type, unlock_limit, listen_repeat_count, clean_pause
+    SELECT id, name, icon, image_url, tone, sort_order, daily_limit_seconds, series_type, unlock_limit, listen_repeat_count, clean_pause, max_views_per_video
     FROM categories
     WHERE is_active = 1 AND archived_at IS NULL
     ORDER BY sort_order, id
@@ -188,8 +237,8 @@ export async function getPublicCategories(env: AppEnv) {
 
 export async function getPublicCategoryVideos(request: Request, env: AppEnv, categoryId: string) {
   const category = await env.DB.prepare(
-    "SELECT id, series_type, unlock_limit, listen_repeat_count, clean_pause FROM categories WHERE id = ? AND is_active = 1 AND archived_at IS NULL",
-  ).bind(categoryId).first<{ id: string; series_type: "learning" | "leisure"; unlock_limit?: number | null; listen_repeat_count?: number | null; clean_pause?: number | null }>();
+    "SELECT id, series_type, unlock_limit, listen_repeat_count, clean_pause, max_views_per_video FROM categories WHERE id = ? AND is_active = 1 AND archived_at IS NULL",
+  ).bind(categoryId).first<{ id: string; series_type: "learning" | "leisure"; unlock_limit?: number | null; listen_repeat_count?: number | null; clean_pause?: number | null; max_views_per_video?: number | null }>();
   if (!category) throw new HttpError("找不到這個分類。", 404, "CATEGORY_NOT_FOUND");
 
   const device = await getChildDevice(request, env, false);
@@ -217,6 +266,10 @@ export async function getPublicCategoryVideos(request: Request, env: AppEnv, cat
     ? `(SELECT vs.updated_at FROM view_sessions vs
         WHERE vs.video_id = v.id AND (vs.child_id IS NULL OR ? IS NULL OR vs.child_id = ?) ORDER BY vs.updated_at DESC LIMIT 1)`
     : "NULL";
+  const totalPlayedColumn = device && category.max_views_per_video
+    ? `(SELECT COALESCE(SUM(vs.played_seconds), 0) FROM view_sessions vs
+        WHERE vs.video_id = v.id AND (vs.child_id IS NULL OR ? IS NULL OR vs.child_id = ?))`
+    : "0";
 
   let result: { results?: VideoRow[] };
   if (category.id === FAVORITES_CATEGORY_ID) {
@@ -259,7 +312,8 @@ export async function getPublicCategoryVideos(request: Request, env: AppEnv, cat
           OR (? IS NULL AND EXISTS (SELECT 1 FROM category_videos favorite_cv WHERE favorite_cv.video_id = v.id AND favorite_cv.category_id = '${FAVORITES_CATEGORY_ID}'))
         ) AS is_favorite,
         ${progressColumn} AS last_position_seconds,
-        ${lastPlayedAtColumn} AS last_played_at
+        ${lastPlayedAtColumn} AS last_played_at,
+        ${totalPlayedColumn} AS total_played_seconds
       FROM category_videos cv
       JOIN videos v ON v.id = cv.video_id
       WHERE cv.category_id = ? AND v.is_active = 1 AND v.archived_at IS NULL
@@ -273,6 +327,9 @@ export async function getPublicCategoryVideos(request: Request, env: AppEnv, cat
     binds.push(childId, childId, childId);
     if (device) {
       binds.push(childId, childId, childId, childId);
+      if (category.max_views_per_video) {
+        binds.push(childId, childId);
+      }
     }
     binds.push(categoryId);
     result = await env.DB.prepare(query).bind(...binds).all<VideoRow>();
@@ -281,14 +338,19 @@ export async function getPublicCategoryVideos(request: Request, env: AppEnv, cat
   const unlockLimit = category.unlock_limit !== null && category.unlock_limit !== undefined
     ? category.unlock_limit
     : 5;
+  const maxViewsPerVideo = category.max_views_per_video ?? null;
   let unlearnedIndex = 0;
   return json((result.results || []).map((row) => {
     const isLearned = !!device && row.is_learned === 1;
-    const isSelectable = category.series_type !== "learning"
+    const completedViews = maxViewsPerVideo !== null ? computeCompletedViews(row.total_played_seconds, row) : 0;
+    const isViewLimitReached = maxViewsPerVideo !== null && completedViews >= maxViewsPerVideo;
+    const isSelectable = !isViewLimitReached && (
+      category.series_type !== "learning"
       || UNLIMITED_LEARNING_CATEGORY_IDS.has(category.id)
       || unlockLimit === 0
       || isLearned
-      || unlearnedIndex++ < unlockLimit;
+      || unlearnedIndex++ < unlockLimit
+    );
     return videoDto(env, row, [categoryId], threshold, {
       isLearned,
       learnedAt: isLearned ? row.learned_at : null,
@@ -297,6 +359,9 @@ export async function getPublicCategoryVideos(request: Request, env: AppEnv, cat
       seriesType: category.series_type,
       listenRepeatCount: category.listen_repeat_count ?? 5,
       cleanPause: category.id === FAVORITES_CATEGORY_ID ? row.clean_pause === 1 : category.clean_pause === 1,
+      maxViewsPerVideo,
+      completedViews,
+      isViewLimitReached,
     });
   }));
 }
@@ -337,7 +402,12 @@ export async function getPublicVideo(request: Request, env: AppEnv, videoId: str
   if (!video) throw new HttpError("找不到這部影片。", 404, "VIDEO_NOT_FOUND");
 
   const series = await getVideoSeriesState(env, videoId, childId);
-  if (!series.isSelectable) throw new HttpError("這部學習影片尚未解鎖，請先觀看前面的集數。", 403, "LEARNING_VIDEO_LOCKED");
+  if (!series.isSelectable) {
+    if (series.isViewLimitReached) {
+      throw new HttpError(`這部影片已看滿 ${series.maxViewsPerVideo} 次，已自動鎖定 🔒`, 403, "VIDEO_VIEW_LIMIT_REACHED");
+    }
+    throw new HttpError("這部學習影片尚未解鎖，請先觀看前面的集數。", 403, "LEARNING_VIDEO_LOCKED");
+  }
   return json(videoDto(env, video, series.categoryIds, threshold, {
     isLearned: series.isLearned,
     learnedAt: series.learnedAt,
@@ -346,6 +416,9 @@ export async function getPublicVideo(request: Request, env: AppEnv, videoId: str
     seriesType: series.seriesType,
     listenRepeatCount: series.listenRepeatCount,
     cleanPause: series.cleanPause,
+    maxViewsPerVideo: series.maxViewsPerVideo,
+    completedViews: series.completedViews,
+    isViewLimitReached: series.isViewLimitReached,
   }));
 }
 
@@ -692,6 +765,9 @@ export async function startViewSession(request: Request, env: AppEnv) {
   const playbackMode = body.playbackMode === "listen" ? "listen" : "video";
   const activeVideo = await requireActiveVideo(env, videoId, childId);
   if (!activeVideo.isSelectable) {
+    if (activeVideo.isViewLimitReached) {
+      throw new HttpError(`這部影片已看滿 ${activeVideo.maxViewsPerVideo} 次，已自動鎖定 🔒`, 403, "VIDEO_VIEW_LIMIT_REACHED");
+    }
     throw new HttpError("這部學習影片尚未解鎖，請先觀看前面的集數。", 403, "LEARNING_VIDEO_LOCKED");
   }
   const accessState = await evaluateChildAccessState(env, child);

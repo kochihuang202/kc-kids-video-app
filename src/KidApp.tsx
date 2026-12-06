@@ -538,7 +538,9 @@ export function CategoryPage() {
           <div className="video-thumb-container">
             <CategoryThumbnail src={video.thumbnailUrl} alt={`${video.parentLabel}影片縮圖`} categoryName={category?.name || "本機影片"} />
             {!isFavoritesPage && video.isLearned && <span className="learned-status-badge">✓ 已學會</span>}
-            {video.isWatched && <span className="watched-badge">✓ 看過</span>}
+            {video.maxViewsPerVideo
+              ? <span className="watched-badge">已看 {video.completedViews ?? 0}/{video.maxViewsPerVideo} 次</span>
+              : video.isWatched && <span className="watched-badge">✓ 看過</span>}
             {!!video.lastPositionSeconds && !!video.durationSeconds && (
               <div className="mini-progress-track" aria-hidden="true"><div className="mini-progress-fill" style={{ width: `${Math.min(100, video.lastPositionSeconds / video.durationSeconds * 100)}%` }} /></div>
             )}
@@ -550,7 +552,16 @@ export function CategoryPage() {
         </Link>
       ) : (
         <div className="video-card-main" aria-disabled="true">
-          <div className="video-thumb-container"><CategoryThumbnail src={video.thumbnailUrl} alt="" categoryName={category?.name || "本機影片"} /><span className="locked-badge">{(category?.unlockLimit ?? 5) === 5 ? "🔒 先從前五部選擇" : "🔒 尚未解鎖"}</span></div>
+          <div className="video-thumb-container">
+            <CategoryThumbnail src={video.thumbnailUrl} alt="" categoryName={category?.name || "本機影片"} />
+            <span className="locked-badge">
+              {video.isViewLimitReached
+                ? `🔒 已看滿 ${video.maxViewsPerVideo} 次`
+                : (category?.unlockLimit ?? 5) === 5
+                  ? "🔒 先從前五部選擇"
+                  : "🔒 尚未解鎖"}
+            </span>
+          </div>
           <div><h2>{video.parentLabel}</h2><p>{video.youtubeTitle}</p></div>
         </div>
       )}
@@ -935,6 +946,9 @@ export function WatchPage() {
       ]);
       if (nextVideo.source === "self_hosted") {
         if (nextVideo.isSelectable === false) {
+          if (nextVideo.isViewLimitReached) {
+            throw new ApiError(`這部影片已看滿 ${nextVideo.maxViewsPerVideo} 次，已自動鎖定 🔒`, 403, "VIDEO_VIEW_LIMIT_REACHED");
+          }
           throw new ApiError("這部學習影片尚未解鎖，請先觀看前面的集數。", 403, "LEARNING_VIDEO_LOCKED");
         }
         if (!prepared) {
@@ -1759,11 +1773,11 @@ export function WatchPage() {
   if (loadError === "DEVICE_AUTH_REQUIRED") return (
     <main className="kid-shell"><div className="limit-card"><span className="ended-badge">🔐</span><h1>請家長先授權這台裝置</h1><p>授權一次後，孩子不需要登入，觀看紀錄與時間會自動同步。</p><Link className={buttonVariants({ size: "large" })} to="/parent/settings">前往家長設定</Link></div></main>
   );
-  if (loadErrorCode === "LEARNING_VIDEO_LOCKED") return (
+  if (loadErrorCode === "LEARNING_VIDEO_LOCKED" || loadErrorCode === "VIDEO_VIEW_LIMIT_REACHED") return (
     <main className="kid-shell">
       <div className="limit-card" role="alert">
         <span className="ended-badge" aria-hidden="true">🔒</span>
-        <h1>這一部還沒開放</h1>
+        <h1>{loadErrorCode === "VIDEO_VIEW_LIMIT_REACHED" ? "這部影片已看滿次數" : "這一部還沒開放"}</h1>
         <p>{loadError}</p>
         <div className="limit-actions">
           <Button size="large" variant="secondary" onClick={() => navigate(-1)}><ArrowLeft />回上一頁</Button>

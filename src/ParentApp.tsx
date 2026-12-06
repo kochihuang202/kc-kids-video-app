@@ -1954,7 +1954,7 @@ function SortableCategoryRow({
   onChange, onMove, onArchive, onRestore, onDelete,
 }: {
   category: AdminCategory; index: number; count: number;
-  onChange: (id: string, body: Partial<Pick<AdminCategory, "name" | "icon" | "isActive" | "seriesType" | "unlockLimit" | "listenRepeatCount" | "cleanPause">>) => void;
+  onChange: (id: string, body: Partial<Pick<AdminCategory, "name" | "icon" | "isActive" | "seriesType" | "unlockLimit" | "listenRepeatCount" | "cleanPause" | "maxViewsPerVideo">>) => void;
   onMove: (index: number, direction: -1 | 1) => void;
   onArchive: (id: string) => void;
   onRestore: (id: string) => void;
@@ -1967,6 +1967,7 @@ function SortableCategoryRow({
   const [unlockLimit, setUnlockLimit] = useState<number>(category.unlockLimit ?? 5);
   const [listenRepeatCount, setListenRepeatCount] = useState<number>(category.listenRepeatCount ?? 5);
   const [cleanPause, setCleanPause] = useState(Boolean(category.cleanPause));
+  const [maxViewsPerVideo, setMaxViewsPerVideo] = useState<string>(category.maxViewsPerVideo ? String(category.maxViewsPerVideo) : "");
   useEffect(() => {
     setName(category.name);
     setIcon(category.icon);
@@ -1974,9 +1975,11 @@ function SortableCategoryRow({
     setUnlockLimit(category.unlockLimit ?? 5);
     setListenRepeatCount(category.listenRepeatCount ?? 5);
     setCleanPause(Boolean(category.cleanPause));
+    setMaxViewsPerVideo(category.maxViewsPerVideo ? String(category.maxViewsPerVideo) : "");
   }, [category]);
 
   const handleSave = () => {
+    const parsedMaxViews = maxViewsPerVideo.trim() ? Math.min(100, Math.max(1, Number(maxViewsPerVideo) || 1)) : null;
     onChange(category.id, {
       name,
       icon,
@@ -1984,6 +1987,7 @@ function SortableCategoryRow({
       unlockLimit: seriesType === "learning" ? unlockLimit : null,
       listenRepeatCount: seriesType === "learning" ? listenRepeatCount : null,
       cleanPause,
+      maxViewsPerVideo: parsedMaxViews,
     });
   };
 
@@ -2027,6 +2031,19 @@ function SortableCategoryRow({
           />
           📺 暫停無遮罩
         </label>
+        <label className="category-repeat-setting" title="設定每集最多可看幾次（留空表示不限次數）">
+          每集限看
+          <input
+            aria-label="每集限看次數"
+            type="number"
+            min={1}
+            max={100}
+            placeholder="不限"
+            value={maxViewsPerVideo}
+            onChange={(event) => setMaxViewsPerVideo(event.target.value)}
+          />
+          次
+        </label>
       </div>
       <span className={`status-chip ${category.archivedAt ? "archived" : category.isActive ? "active" : "hidden"}`}>
         {category.archivedAt ? "Archived" : category.isActive ? "Active" : "Hidden"}
@@ -2064,6 +2081,7 @@ function CategoriesPage() {
   const [unlockLimit, setUnlockLimit] = useState<number>(5);
   const [listenRepeatCount, setListenRepeatCount] = useState<number>(5);
   const [cleanPause, setCleanPause] = useState(false);
+  const [maxViewsPerVideo, setMaxViewsPerVideo] = useState<string>("");
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const load = useCallback(async () => {
     setLoading(true);
@@ -2117,13 +2135,14 @@ function CategoriesPage() {
     void persistOrder(arrayMove(leisureActive, from, to), learningActive);
   };
 
-  const change = async (id: string, body: Partial<Pick<AdminCategory, "name" | "icon" | "isActive" | "seriesType" | "unlockLimit" | "listenRepeatCount" | "cleanPause">>) => {
+  const change = async (id: string, body: Partial<Pick<AdminCategory, "name" | "icon" | "isActive" | "seriesType" | "unlockLimit" | "listenRepeatCount" | "cleanPause" | "maxViewsPerVideo">>) => {
     await parentRepository.updateCategory(id, body).then(load).catch((e) => setError(e.message));
   };
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    await parentRepository.createCategory({ name, icon, seriesType, unlockLimit: seriesType === "learning" ? unlockLimit : null, listenRepeatCount: seriesType === "learning" ? listenRepeatCount : null, cleanPause })
-      .then(() => { setName(""); setIcon("✨"); setSeriesType("leisure"); setUnlockLimit(5); setListenRepeatCount(5); setCleanPause(false); return load(); })
+    const parsedMaxViews = maxViewsPerVideo.trim() ? Math.min(100, Math.max(1, Number(maxViewsPerVideo) || 1)) : null;
+    await parentRepository.createCategory({ name, icon, seriesType, unlockLimit: seriesType === "learning" ? unlockLimit : null, listenRepeatCount: seriesType === "learning" ? listenRepeatCount : null, cleanPause, maxViewsPerVideo: parsedMaxViews })
+      .then(() => { setName(""); setIcon("✨"); setSeriesType("leisure"); setUnlockLimit(5); setListenRepeatCount(5); setCleanPause(false); setMaxViewsPerVideo(""); return load(); })
       .catch((e) => setError(e.message));
   };
   const removeCategoryPermanently = async (id: string, categoryName: string) => {
@@ -2176,6 +2195,19 @@ function CategoriesPage() {
             onChange={(e) => setCleanPause(e.target.checked)}
           />
           📺 暫停無遮罩
+        </label>
+        <label className="category-repeat-setting" title="設定每集最多可看幾次（留空表示不限次數）">
+          每集限看
+          <input
+            aria-label="新分類每集限看次數"
+            type="number"
+            min={1}
+            max={100}
+            placeholder="不限"
+            value={maxViewsPerVideo}
+            onChange={(e) => setMaxViewsPerVideo(e.target.value)}
+          />
+          次
         </label>
         <Button type="submit"><Plus /> 建立分類</Button>
       </form>
